@@ -27,7 +27,8 @@ import numpy as np
 import qi
 import requests
 
-from comportements import Comportements, PHRASE_SALUT
+from comportements import (CMD_STOP_SUIVI, Comportements, NOUVEAU_VISITEUR_APRES,
+                          PHRASE_SALUT, commande_deplacement, sans_accents)
 from detection_parole import DetecteurParole, EcouteContinue
 
 from dialogue import Dialogue, corriger_transcription
@@ -36,7 +37,7 @@ from quatre_micros import QuatreMicros
 
 # 1. CONFIGURATION
 
-ROBOT_IP = "169.254.48.224"
+ROBOT_IP = "169.254.239.106"
 ROBOT_PORT = 9559
 
 # Port sur lequel Pepper se connecte à ce script pour envoyer le son
@@ -79,6 +80,9 @@ PHRASES_REPETER = [
     "Excusez-moi, je n'ai pas bien entendu. Pouvez-vous répéter, s'il vous plaît ?",
     "Désolé, il y a du bruit. Pouvez-vous reformuler votre question ?",
 ]
+# Interlocuteur trop loin (comportements.DISTANCE_CONVERSATION) : la voix se
+# perd dans le bruit du ventilateur.
+PHRASE_APPROCHER = "Je vous entends mal. Pouvez-vous vous approcher un peu et répéter ?"
 
 MOTS_ARRET = [
     "stop",
@@ -449,15 +453,32 @@ def traiter(signal):
         question = corrigee
     print("Vous :", question)
 
+    # Pendant « suis-moi », « stop » / « arrête » arrête le SUIVI (pas le
+    # programme), même si Whisper n'est pas très sûr : s'arrêter est sans risque.
+    if comportements.en_suivi and CMD_STOP_SUIVI.search(sans_accents(question.lower())):
+        duree = comportements.arreter_suivi()
+        print("Suivi arrêté à la demande (après {:.0f} s).".format(duree))
+        changer_mode("parole")
+        comportements.parler("D'accord, je m'arrête.")
+        return True
+
+    # Mot d'arrêt seulement s'il est sûr : Whisper invente « Au revoir » sur
+    # des bruits brefs (confiance -0.95 mesurée).
     arret = question.lower().strip().rstrip(".!?") in MOTS_ARRET
     if not arret and confiance is not None and confiance < CONFIANCE_WHISPER_MIN:
         # Whisper devine : mieux vaut faire répéter que répondre à côté
         # (sinon le modèle invente, ex. « capitale libre » -> « Zermatt »).
         print("Transcription peu sûre (confiance {:.2f} < {}) : je demande de répéter."
               .format(confiance, CONFIANCE_WHISPER_MIN))
+        distance = comportements.interlocuteur_loin()
+        if distance is not None:
+            print("Interlocuteur à {:.1f} m : je lui demande de s'approcher.".format(distance))
+            phrase = PHRASE_APPROCHER
+        else:
+            phrase = random.choice(PHRASES_REPETER)
         try:
             changer_mode("parole")
-            comportements.parler(random.choice(PHRASES_REPETER))
+            comportements.parler(phrase)
         except Exception as e:
             print("Erreur TTS Pepper :", e)
         return True
@@ -466,6 +487,24 @@ def traiter(signal):
         changer_mode("parole")
         comportements.parler("Au revoir !")
         return False
+
+    # Ordre de déplacement (« avance », « recule », « tourne à gauche »,
+    # « viens vers moi ») : exécuté directement, sans passer par le modèle.
+    commande = commande_deplacement(question)
+    if commande:
+        phrase, bouger = comportements.deplacer(commande)
+        print("Commande de déplacement :", commande[0])
+        try:
+            changer_mode("parole")
+            comportements.parler(phrase)
+            if bouger:
+                resultat, phrase_echec = bouger()
+                print("Déplacement :", resultat)
+                if phrase_echec:
+                    comportements.parler(phrase_echec)
+        except Exception as e:
+            print("Erreur déplacement :", e)
+        return True
 
     print("Recherche dans la base ESIEE-IT et envoi à Ollama...")
 
@@ -577,6 +616,20 @@ try:
         # --- Une nouvelle personne arrive : Pepper la salue ---
         if not ecoute.en_parole and time.time() >= prochaine_verif_personne:
             prochaine_verif_personne = time.time() + 1.0
+            comportements.surveiller_presence()   # le visiteur est-il parti ?
+
+            # « Suis-moi » : arrêt automatique (personne perdue, durée max).
+            message = comportements.verifier_suivi()
+            if message:
+                micro.couper()
+                changer_mode("parole")
+                comportements.parler(message)
+                time.sleep(PAUSE_APRES_PAROLE)
+                ecoute.reinitialiser()
+                quatre.reinitialiser()
+                micro.ouvrir()
+                changer_mode("attente")
+                print("En attente d'une voix...")
 
             if comportements.nouvelle_personne_a_saluer():
                 print("\nNouvelle personne détectée : salutation.")
@@ -652,6 +705,10 @@ try:
 
             # Direction de la voix : Pepper tourne la tête vers la personne.
             print("Direction :", comportements.fin_ecoute(snr_micros))
+            if comportements.nouveau_visiteur():
+                print("Personne vue depuis {:.0f} s : nouveau visiteur, "
+                      "nouvelle conversation.".format(NOUVEAU_VISITEUR_APRES))
+                dialogue.reinitialiser()
 
             # Micro coupé pendant que Pepper réfléchit et parle.
             micro.couper()

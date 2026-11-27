@@ -1,9 +1,13 @@
 """
 Comportements non verbaux de Pepper (NAOqi 2.5).
 
-1. Détection et suivi de l'interlocuteur (ALBasicAwareness)
+1. Détection et suivi de l'interlocuteur (ALBasicAwareness, ALPeoplePerception)
    Pepper repère les visages et garde la tête tournée vers la
    personne avec qui il parle. Il peut saluer une nouvelle personne.
+   Quand plusieurs personnes sont là, celle vue dans la direction de la
+   voix devient l'interlocuteur (engagePerson). Sa distance sert à lui
+   demander de s'approcher si Pepper l'entend mal ; si plus personne
+   n'est vu pendant 30 s, la conversation suivante repart de zéro.
 
 2. Localisation de la source sonore (ALSoundLocalization)
    Quand notre détecteur de voix se déclenche, Pepper tourne la tête
@@ -69,6 +73,18 @@ SALUER_NOUVELLE_PERSONNE = False
 DELAI_ENTRE_SALUTS = 30.0      # secondes
 PHRASE_SALUT = "Bonjour ! Je suis Pepper. Vous pouvez me parler."
 
+# Choix de l'interlocuteur : si un visage est vu dans la direction d'où
+# vient la voix, Pepper « s'engage » avec cette personne (ALBasicAwareness
+# .engagePerson) : son regard suit CELLE QUI PARLE, pas une autre.
+CHANGER_INTERLOCUTEUR = True
+ECART_VOIX_VISAGE = 0.5        # rad (≈ 30°) : tolérance entre voix et visage
+# Au-delà de cette distance, si Whisper n'est pas sûr, Pepper demande de
+# s'approcher (la voix n'est que 1 à 7 dB au-dessus du ventilateur).
+DISTANCE_CONVERSATION = 1.5    # m
+# Personne vue pendant ce temps : le visiteur est parti, la conversation
+# suivante repart de zéro (le profil du visiteur précédent est oublié).
+NOUVEAU_VISITEUR_APRES = 30.0  # s
+
 # Localisation sonore : confiance minimale et limites de la tête.
 CONFIANCE_SON_MIN = 0.3
 SENSIBILITE_SON = 0.95         # ALSoundLocalization (0 à 1, défaut NAOqi 0.9)
@@ -86,6 +102,28 @@ ANGLE_OREILLE = 1.2            # rad (≈ 70°) : tête tournée vers cette orei
 ECART_POUR_TOURNER = 0.5       # rad (≈ 30°) : sinon la tête ne bouge pas
 TOURNER_CORPS = False          # True : Pepper pivote sur sa base si la voix
                                # vient de derrière (le robot SE DÉPLACE)
+
+# Déplacements à la voix (« avance », « recule », « tourne à gauche »,
+# « viens vers moi »…). Petites distances, vitesse réduite ; la protection
+# anti-collision de NAOqi reste active (Pepper s'arrête devant un obstacle).
+DEPLACEMENTS_VOCAUX = True
+DISTANCE_PAR_DEFAUT = 0.3      # m pour « avance » / « recule »
+DISTANCE_MAX = 1.0             # m, même si on demande plus
+VITESSE_MAX = 0.2              # m/s (Pepper peut aller à 0.35)
+DISTANCE_ARRET_PERSONNE = 0.8  # m : « viens vers moi » s'arrête à cette distance
+# Marge anti-collision devant Pepper. Par défaut NAOqi garde 0,4 m : tout
+# objet à moins de ~65 cm de son centre (la personne qui lui parle, une
+# table) l'empêche de démarrer (vu sur le robot : MoveFailed « Safety »,
+# obstacle à 0,5 m). La protection reste active, seule la marge change ;
+# la valeur d'origine est remise à l'arrêt du programme.
+DISTANCE_SECURITE = 0.15       # m
+MOTS_MAX_COMMANDE = 8          # une question longue n'est pas un ordre
+ROTATION_PAR_DEFAUT = 1.5708   # rad (90°) pour « tourne » sans précision
+# « Suis-moi » (ALTracker, mode Move) : Pepper suit l'interlocuteur.
+SUIVRE_DISTANCE = 0.9          # m gardés derrière la personne
+SUIVRE_VITESSE = 0.25          # m/s
+SUIVRE_DUREE_MAX = 60.0        # s : arrêt automatique
+SUIVRE_PERDU_APRES = 3.0       # s sans voir la personne : arrêt
 
 # Comportements d'écoute et de réflexion.
 HOCHEMENT_TOUTES_LES = 3.0     # s : petit hochement pendant une longue phrase
@@ -214,6 +252,107 @@ def decouper_phrases(texte):
     return [p for p in phrases if p]
 
 
+CMD_AVANCER = re.compile(r"\b(avance|avancez|va en avant|vas en avant|va tout droit|"
+                         r"vas tout droit|marche|en avant)\b")
+CMD_RECULER = re.compile(r"\b(recule|reculez|en arriere|marche arriere)\b")
+CMD_GAUCHE = re.compile(r"\btourne[sz]?(-toi| toi)? (a|vers la|sur la) gauche\b")
+CMD_DROITE = re.compile(r"\btourne[sz]?(-toi| toi)? (a|vers la|sur la) droite\b")
+CMD_DEMI_TOUR = re.compile(r"\b(demi-tour|demi tour|retourne-toi|retourne toi)\b")
+CMD_VENIR = re.compile(r"\b(viens|venez|approche(-toi| toi|z)?|rapproche(-toi| toi|z)?)\b")
+CMD_TOURNER = re.compile(r"^(tourne[sz]?|pivote[sz]?)\b")
+CMD_SUIVRE = re.compile(r"^(sui[st]|suivez|accompagne[sz]?)[- ]?(moi|nous)\b|^viens avec (moi|nous)\b"
+                        r"|^suivons\b")
+# Pendant « suis-moi » : ces mots arrêtent le suivi (pas le programme).
+CMD_STOP_SUIVI = re.compile(r"\b(stop|arrete|arretez|reste|restez|attends|attendez|"
+                            r"ne bouge plus|c'est bon|merci)\b")
+NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "cinquante": 50, "vingt": 20,
+           "trente": 30, "quarante": 40, "dix": 10, "demi": 0.5}
+
+
+def _distance_demandee(t):
+    """« avance de 50 centimètres » -> 0.5 ; « un mètre » -> 1.0 ; sinon None."""
+    m = re.search(r"(\d+(?:[.,]\d+)?|" + "|".join(NOMBRES) + r")\s*"
+                  r"(centimetres?|cm|metres?|m|pas)\b", t)
+    if not m:
+        return 0.15 if "un peu" in t else None
+    brut = m.group(1).replace(",", ".")
+    valeur = float(brut) if brut[0].isdigit() else NOMBRES[brut]
+    unite = m.group(2)
+    if unite.startswith(("centi", "cm")):
+        return valeur / 100
+    if unite == "pas":
+        return valeur * 0.3
+    return valeur
+
+
+def commande_deplacement(texte):
+    """Reconnaît un ordre de déplacement. Retourne (type, distance ou
+    angle) ou None. Types : avancer, reculer, tourner, venir."""
+    if not DEPLACEMENTS_VOCAUX:
+        return None
+    t = sans_accents(texte.lower()).replace("’", "'")
+    if len(t.split()) > MOTS_MAX_COMMANDE:
+        return None
+    # L'ordre doit OUVRIR un morceau de la phrase : « Oui, elle est fermée,
+    # avance ! » -> « avance » ; « Maintenant, suis-moi » -> « suis-moi ».
+    # « Comment ça marche ? » ou « Ça avance ? » ne sont pas des ordres.
+    for morceau in reversed([m for m in re.split(r"[,;.!?]+", t) if m.strip()]):
+        commande = _commande_morceau(morceau.strip())
+        if commande:
+            return commande
+    return None
+
+
+# Mots sans importance en tête d'ordre (« OK, tourne », « maintenant avance »).
+MOTS_DEBUT = (r"(maintenant|ok|okay|oui|alors|et alors|et|bon|allez|vas-y|d'accord|"
+              r"bien|super|parfait|encore|aussi)")
+
+
+def _commande_morceau(t):
+    t = re.sub(r"^(" + MOTS_DEBUT + r"\W+)+", "", t)
+    t = re.sub(r"^\W*(pepper\W*)?(s'il (te|vous) plait\W*)?(est-ce que )?"
+               r"(tu peux|peux-tu|tu pourrais|pourrais-tu|vous pouvez|pouvez-vous)?\s*",
+               "", t)
+    t = re.sub(r"^(avancer|reculer|tourner|venir|approcher)\b",
+               lambda m: {"avancer": "avance", "reculer": "recule", "tourner": "tourne",
+                          "venir": "viens", "approcher": "approche"}[m.group(1)], t)
+    t = re.sub(r"^(me|nous) (suivre|accompagner)\b", r"suis-\1", t)       # « tu peux me suivre »
+    t = re.sub(r"^suis-me\b", "suis-moi", t)
+    if re.match(r"^(tourne[rsz]?|pivote[rsz]?) (la|le|les|une|des|du|ma|sa)\b", t):
+        return None                                   # « tourner la page »…
+    t = re.sub(r"^(suivre|accompagner|pivoter)\b",
+               lambda m: {"suivre": "suis", "accompagner": "accompagne",
+                          "pivoter": "pivote"}[m.group(1)], t)
+    if not re.match(r"(avance|va|vas|marche|en avant|recule|tourne|retourne|fais|suivons|"
+                    r"fait|demi|viens|venez|approche|rapproche|pivote|sui|accompagne)", t):
+        return None
+    if CMD_SUIVRE.search(t):
+        return ("suivre", None)
+    if CMD_DEMI_TOUR.search(t):
+        return ("tourner", 3.1416)
+    if CMD_GAUCHE.search(t):
+        return ("tourner", 1.5708)
+    if CMD_DROITE.search(t):
+        return ("tourner", -1.5708)
+    if CMD_TOURNER.search(t):
+        # « Tourne » seul : à gauche ; « de 45 degrés », « un peu » acceptés.
+        m = re.search(r"(\d+)\s*(degres|°)", t)
+        if m:
+            angle = min(float(m.group(1)), 180.0) / 57.3
+        elif "un peu" in t:
+            angle = 0.785
+        else:
+            angle = ROTATION_PAR_DEFAUT
+        return ("tourner", angle)
+    if CMD_VENIR.search(t):
+        return ("venir", None)
+    if CMD_RECULER.search(t):
+        return ("reculer", _distance_demandee(t) or DISTANCE_PAR_DEFAUT)
+    if CMD_AVANCER.search(t):
+        return ("avancer", _distance_demandee(t) or DISTANCE_PAR_DEFAUT)
+    return None
+
+
 def choisir_gestes_phrases(texte):
     """Un geste par phrase, selon son rôle.
 
@@ -303,6 +442,18 @@ class Comportements(object):
         self._son_reference = None
         self.suivi_en_pause = False
         self.animation_reflexion = None
+        # Interlocuteur de la dernière question : {id, distance, angle, regarde}.
+        self.interlocuteur = None
+        self.derniere_direction = None          # direction de la dernière voix (rad)
+        self._derniere_presence = time.time()
+        self._visiteur_parti = False
+        # « Suis-moi » : heure de début (None = pas de suivi en cours).
+        self._suivi_debut = None
+        self._suivi_vu = 0.0
+        try:
+            self.tracker = session.service("ALTracker")
+        except Exception:
+            self.tracker = None
 
     # ------------------------------------------
     # DÉMARRAGE / ARRÊT
@@ -318,10 +469,18 @@ class Comportements(object):
             pass
 
     def arreter(self):
+        if self.en_suivi:
+            self.arreter_suivi()
         try:
             self.awareness.stopAwareness()
         except Exception:
             pass
+        # Marge anti-collision d'origine (0,4 m) remise.
+        if getattr(self, "_securite_origine", None) is not None:
+            try:
+                self.motion.setOrthogonalSecurityDistance(self._securite_origine)
+            except Exception:
+                pass
         try:
             self.son_loc.unsubscribe(self.nom)
         except Exception:
@@ -356,13 +515,102 @@ class Comportements(object):
         except Exception as e:
             print("Erreur suivi interlocuteur :", e)
 
+    def _liste_personnes(self):
+        try:
+            return list(self.memory.getData("PeoplePerception/PeopleList") or [])
+        except Exception:
+            return []
+
     def personne_suivie(self):
-        """Identifiant de la personne suivie, ou -1."""
+        """Identifiant de la personne suivie, ou -1.
+
+        ALBasicAwareness/HumanTracked garde parfois un ANCIEN identifiant
+        (vu sur le robot : 40476 alors que seule la personne 40508 était
+        visible) : on vérifie que la personne est encore vue.
+        """
         try:
             valeur = self.memory.getData("ALBasicAwareness/HumanTracked")
-            return int(valeur) if valeur is not None else -1
+            pid = int(valeur) if valeur is not None else -1
         except Exception:
             return -1
+        return pid if pid >= 0 and pid in self._liste_personnes() else -1
+
+    def personnes_visibles(self):
+        """Personnes vues par Pepper : liste de dict (id, distance en m,
+        angle en rad par rapport au torse, + = gauche, regarde Pepper)."""
+        import math
+        personnes = []
+        for pid in self._liste_personnes():
+            cle = "PeoplePerception/Person/{}/".format(pid)
+            try:
+                x, y, _ = self.memory.getData(cle + "PositionInTorsoFrame")
+                distance = float(self.memory.getData(cle + "Distance"))
+            except Exception:
+                continue
+            try:
+                regarde = bool(self.memory.getData(cle + "IsLookingAtRobot"))
+            except Exception:
+                regarde = None
+            personnes.append({"id": pid, "distance": distance,
+                              "angle": math.atan2(y, x), "regarde": regarde})
+        return personnes
+
+    def surveiller_presence(self):
+        """À appeler régulièrement pendant l'attente : note si quelqu'un est
+        devant Pepper (pour savoir quand le visiteur est parti)."""
+        if self._liste_personnes():
+            self._derniere_presence = time.time()
+        elif time.time() - self._derniere_presence >= NOUVEAU_VISITEUR_APRES:
+            self._visiteur_parti = True
+
+    def nouveau_visiteur(self):
+        """True une seule fois si personne n'a été vu pendant
+        NOUVEAU_VISITEUR_APRES secondes depuis la dernière question."""
+        parti, self._visiteur_parti = self._visiteur_parti, False
+        self._derniere_presence = time.time()
+        return parti
+
+    def choisir_interlocuteur(self, direction=None):
+        """Personne qui vient de parler : celle vue dans la direction de la
+        voix (± ECART_VOIX_VISAGE), sinon la personne suivie, sinon la plus
+        proche. Pepper s'engage avec elle si elle n'était pas suivie.
+        Retourne la description pour le terminal (ou "")."""
+        personnes = self.personnes_visibles()
+        self.interlocuteur = None
+        if not personnes:
+            return ""
+        suivie = self.personne_suivie()
+        choix = None
+        if direction is not None:
+            proches = [p for p in personnes
+                       if abs(angle_normalise(p["angle"] - direction)) <= ECART_VOIX_VISAGE]
+            if proches:
+                choix = min(proches, key=lambda p: abs(angle_normalise(p["angle"] - direction)))
+        if choix is None:
+            choix = next((p for p in personnes if p["id"] == suivie),
+                         min(personnes, key=lambda p: p["distance"]))
+        self.interlocuteur = choix
+        change = ""
+        if (CHANGER_INTERLOCUTEUR and choix["id"] != suivie and direction is not None
+                and not self.en_suivi):
+            try:
+                self.awareness.engagePerson(choix["id"])
+                change = ", Pepper la regarde"
+            except Exception as e:
+                print("Erreur engagePerson :", e)
+        return "interlocuteur #{} à {:.1f} m, {:.0f}° {}{}{}".format(
+            choix["id"], choix["distance"], abs(choix["angle"]) * 57.3,
+            "à gauche" if choix["angle"] > 0 else "à droite",
+            {True: ", regarde Pepper", False: ", ne regarde pas Pepper"}.get(choix["regarde"], ""),
+            change)
+
+    def interlocuteur_loin(self):
+        """Distance de l'interlocuteur s'il est trop loin pour être bien
+        entendu, sinon None."""
+        p = self.interlocuteur
+        if p and p["distance"] > DISTANCE_CONVERSATION:
+            return p["distance"]
+        return None
 
     def nouvelle_personne_a_saluer(self):
         """True si une nouvelle personne vient d'être repérée."""
@@ -579,6 +827,16 @@ class Comportements(object):
         if cible is None:
             description = "direction inconnue — " + description
 
+        self.derniere_direction = cible
+        # Qui parle ? Un visage vu dans la direction de la voix est choisi
+        # comme interlocuteur : le suivi du visage tourne alors la tête.
+        personne = self.choisir_interlocuteur(cible)
+        if personne:
+            description += "\n           " + personne
+        visage_vers_voix = (cible is not None and self.interlocuteur is not None
+                            and abs(angle_normalise(self.interlocuteur["angle"] - cible))
+                            <= ECART_VOIX_VISAGE)
+
         self.hochement()                              # « j'ai compris »
         if cible is None:
             return description
@@ -587,7 +845,10 @@ class Comportements(object):
         if abs(cible) > 2.0:
             cote = "derrière"
         texte = "voix {} ({:.0f}°, {}) — {}".format(cote, abs(cible) * 57.3, source, description)
-        self.tourner_vers(cible)
+        if not visage_vers_voix and not self.en_suivi:
+            # Personne n'est vu de ce côté : la tête se tourne vers la voix
+            # (pas pendant « suis-moi » : ALTracker dirige la tête).
+            self.tourner_vers(cible)
         return texte
 
     def tourner_vers(self, angle):
@@ -615,6 +876,208 @@ class Comportements(object):
         except Exception as e:
             print("Erreur mouvement tête :", e)
 
+    def deplacer(self, commande):
+        """Exécute un ordre de commande_deplacement(). Retourne (phrase à
+        dire avant de bouger, fonction qui bouge et décrit le résultat)."""
+        import math
+        genre, valeur = commande
+        x = theta = 0.0
+        if genre == "suivre":
+            p = self.interlocuteur
+            if p is None:
+                return "Je ne vous vois pas. Mettez-vous devant moi, puis redites-le.", None
+            if self.tracker is None:
+                return "Je ne peux pas vous suivre pour le moment.", None
+            return ("D'accord, je vous suis. Dites stop pour que je m'arrête.",
+                    lambda: self.commencer_suivi(p["id"]))
+        if genre == "avancer":
+            x = min(valeur, DISTANCE_MAX)
+            phrase = "J'avance."
+        elif genre == "reculer":
+            x = -min(valeur, DISTANCE_MAX)
+            phrase = "Je recule."
+        elif genre == "tourner":
+            theta = valeur
+            phrase = "Je me tourne."
+        else:                                           # venir
+            p = self.interlocuteur
+            if p is None:
+                # Pas de visage vu : Pepper va vers la VOIX (direction connue
+                # par la localisation sonore), d'une distance par défaut.
+                d = self.derniere_direction
+                if d is None:
+                    return "Je ne vous vois pas. Mettez-vous devant moi, s'il vous plaît.", None
+                p = {"angle": d, "distance": DISTANCE_ARRET_PERSONNE + DISTANCE_PAR_DEFAUT}
+            if p["distance"] <= DISTANCE_ARRET_PERSONNE + 0.1:
+                return "Je suis déjà tout près de vous.", None
+            theta = p["angle"] if abs(p["angle"]) > 0.2 else 0.0
+            x = min(p["distance"] - DISTANCE_ARRET_PERSONNE, DISTANCE_MAX)
+            phrase = "J'arrive."
+
+        def bouger():
+            """Retourne (description pour le terminal, phrase à dire si
+            Pepper n'a pas pu bouger, ou None)."""
+            m = self.motion
+            try:
+                m.setExternalCollisionProtectionEnabled("Move", True)
+            except Exception:
+                pass
+            self._regler_securite()
+            try:
+                # Vidé avant : on saura si CE déplacement a été refusé.
+                self.memory.insertData("ALMotion/MoveFailed", "")
+            except Exception:
+                pass
+            try:
+                avant = m.getRobotPosition(True)
+                if theta:
+                    m.moveTo(0.0, 0.0, theta)
+                if x:
+                    m.moveTo(x, 0.0, 0.0, [["MaxVelXY", VITESSE_MAX]])
+                apres = m.getRobotPosition(True)
+            except Exception as e:
+                return "erreur de déplacement : {}".format(e), None
+            fait = math.hypot(apres[0] - avant[0], apres[1] - avant[1])
+            tourne = angle_normalise(apres[2] - avant[2]) * 57.3
+            texte = "demandé {:+.2f} m / {:+.0f}°, fait {:.2f} m / {:+.0f}°".format(
+                x, theta * 57.3, fait, tourne)
+            try:
+                echec = self.memory.getData("ALMotion/MoveFailed")
+            except Exception:
+                echec = None
+            bouge = fait > 0.5 * abs(x) or abs(tourne) > 0.5 * abs(theta) * 57.3
+            # Mouvement fait (au moins 80 %) : un obstacle vu à la fin n'est
+            # pas un échec (vu : « fait 0.30 m », puis Safety « arrêté en route »).
+            complet = ((not x or fait >= 0.8 * abs(x))
+                       and (not theta or abs(tourne) >= 0.8 * abs(theta) * 57.3))
+            if complet:
+                if echec:
+                    texte += " (obstacle vu à la fin : {})".format(echec)
+                return texte, None
+            # Rien n'a bougé, roues sans raideur : trappe de recharge ouverte
+            # (NAOqi coupe alors les roues) ou mouvement interrompu. Au repos
+            # les roues sont aussi à 0 : ce n'est un indice qu'APRÈS un échec.
+            try:
+                roues = m.getStiffnesses(["WheelFL", "WheelFR", "WheelB"])
+            except Exception:
+                roues = None
+            if not bouge and not echec and roues is not None and max(roues) < 0.5:
+                return (texte + " — rien n'a bougé, roues à {} (trappe de recharge "
+                        "ouverte ?)".format([round(r, 1) for r in roues]),
+                        "Je n'ai pas réussi à bouger. Redemandez-moi ; si cela "
+                        "recommence, vérifiez la trappe de recharge derrière ma base.")
+            if echec:
+                # [cause, 0 = pas démarré / 1 = arrêté en route, [x, y, z]]
+                try:
+                    cause, etat, pos = echec
+                    texte += " — REFUSÉ par NAOqi ({}, {}), obstacle à x={:.2f} m, y={:+.2f} m".format(
+                        cause, "pas démarré" if etat == 0 else "arrêté en route", pos[0], pos[1])
+                except Exception:
+                    texte += " — REFUSÉ par NAOqi : {}".format(echec)
+                return texte, ("Il y a un obstacle trop près de moi, je ne peux pas bouger. "
+                               "Pouvez-vous me laisser un peu de place ?")
+            if abs(x) > 0.05 and fait < 0.5 * abs(x):
+                texte += " (n'a presque pas bougé : trappe de recharge ouverte ?)"
+                return texte, "Je n'arrive pas à bouger."
+            return texte, None
+
+        return phrase, bouger
+
+    # ------------------------------------------
+    # « SUIS-MOI »
+    # ------------------------------------------
+
+    @property
+    def en_suivi(self):
+        return self._suivi_debut is not None
+
+    def commencer_suivi(self, pid):
+        """Pepper suit la personne pid en roulant (ALTracker, mode Move).
+        Retourne (description, phrase si échec)."""
+        t = self.tracker
+        self._regler_securite()
+        try:
+            self.motion.setExternalCollisionProtectionEnabled("Move", True)
+        except Exception:
+            pass
+        # (Pas de test des roues ici : au repos elles sont à 0 même trappe
+        # fermée ; NAOqi les alimente au démarrage du mouvement.)
+        try:
+            # Le suivi automatique du regard gênerait ALTracker.
+            self.awareness.pauseAwareness()
+            self.suivi_en_pause = True
+        except Exception:
+            pass
+        try:
+            t.stopTracker()
+            t.unregisterAllTargets()
+            t.registerTarget("People", [pid])
+            # Pepper reste à SUIVRE_DISTANCE derrière la personne
+            # (tolérances : 10 cm, 10 cm, 0,3 rad).
+            t.setRelativePosition([-SUIVRE_DISTANCE, 0.0, 0.0, 0.1, 0.1, 0.3])
+            t.setMoveConfig([["MaxVelXY", SUIVRE_VITESSE]])
+            t.setMode("Move")
+            t.track("People")
+        except Exception as e:
+            self.arreter_suivi()
+            return "erreur ALTracker : {}".format(e), "Je n'arrive pas à vous suivre."
+        self._suivi_debut = self._suivi_vu = time.time()
+        return "suivi de la personne #{} à {:.1f} m (arrêt : « stop », {:.0f} s max)".format(
+            pid, SUIVRE_DISTANCE, SUIVRE_DUREE_MAX), None
+
+    def arreter_suivi(self):
+        if self.tracker is not None:
+            for appel in (lambda: self.tracker.stopTracker(),
+                          lambda: self.tracker.unregisterAllTargets(),
+                          lambda: self.tracker.setMode("Head")):
+                try:
+                    appel()
+                except Exception:
+                    pass
+        try:
+            self.motion.stopMove()
+        except Exception:
+            pass
+        duree = time.time() - self._suivi_debut if self._suivi_debut else 0.0
+        self._suivi_debut = None
+        if self.suivi_en_pause:
+            try:
+                self.awareness.resumeAwareness()
+            except Exception:
+                pass
+            self.suivi_en_pause = False
+        return duree
+
+    def verifier_suivi(self):
+        """À appeler régulièrement : arrête le suivi s'il dure trop ou si la
+        personne est perdue. Retourne la phrase à dire, ou None."""
+        if not self.en_suivi:
+            return None
+        maintenant = time.time()
+        try:
+            perdu = self.tracker.isTargetLost()
+        except Exception:
+            perdu = False
+        if not perdu:
+            self._suivi_vu = maintenant
+        if maintenant - self._suivi_vu >= SUIVRE_PERDU_APRES:
+            duree = self.arreter_suivi()
+            print("Suivi arrêté : personne perdue de vue (après {:.0f} s).".format(duree))
+            return "Je vous ai perdu de vue. Je m'arrête ici."
+        if maintenant - self._suivi_debut >= SUIVRE_DUREE_MAX:
+            self.arreter_suivi()
+            print("Suivi arrêté : durée maximale ({:.0f} s).".format(SUIVRE_DUREE_MAX))
+            return "Je m'arrête ici."
+        return None
+
+    def _regler_securite(self):
+        if getattr(self, "_securite_origine", None) is None:
+            try:
+                self._securite_origine = self.motion.getOrthogonalSecurityDistance()
+                self.motion.setOrthogonalSecurityDistance(DISTANCE_SECURITE)
+            except Exception as e:
+                print("Erreur distance de sécurité :", e)
+
     def reflechir(self):
         """Geste de réflexion (main au menton…) pendant Whisper + Ollama."""
         if not ANIMATION_REFLEXION:
@@ -641,7 +1104,7 @@ class Comportements(object):
         """Fin de l'échange : le suivi automatique du visage reprend."""
         self._finir_reflexion()
         self.oublier_son()
-        if self.suivi_en_pause:
+        if self.suivi_en_pause and not self.en_suivi:
             try:
                 self.awareness.resumeAwareness()
             except Exception:

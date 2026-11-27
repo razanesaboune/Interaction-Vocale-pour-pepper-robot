@@ -33,14 +33,24 @@ wsl.exe -e bash -lc 'cd "/mnt/c/Users/2002r/Desktop/Projet Transverse" && pepper
 - **4 micros** (`quatre_micros.py`, `MODE_MICROS = "quatre"` dans `pepper_autonome.py` ; `"avant"` = ancien mode) :
   - flux à 48 kHz, 4 canaux entrelacés (G, D, Av, Ar), ramené à 16 kHz par un filtre ;
   - détection sur la moyenne des 4 micros ;
-  - Whisper reçoit le micro dont la voix dépasse le plus son propre bruit, grâce à `EcouteContinue.fin_derniere_prise` qui aligne les positions.
+  - Whisper reçoit le micro dont la voix dépasse le plus son propre bruit, grâce à `EcouteContinue.fin_derniere_prise` qui aligne les positions. Le bruit est celui de la calibration (configuration du premier test du 27/11, remise à la demande de l'utilisatrice : les essais suivants — bruit par prise, seuils par longueur, « Au revoir » qui continue — ont donné de moins bons résultats en direct).
+  - `eval_stt.py` (45 vraies prises, 23 avec référence dans `enregistrements/references.csv`), taux d'erreur par mot :
+    - meilleur micro, bruit mesuré avant chaque phrase : **9,9 %** ;
+    - micro avant : 12,9 % ;
+    - meilleur micro avec le bruit de la calibration : 13,1 % ;
+    - moyenne des 4 micros : 19,0 % ;
+    - filtre de Wiener : 23,8 à 29,9 % (**ne pas filtrer**).
+  - Seuil de confiance Whisper −0,65 validé : les transcriptions justes vont jusqu'à −0,63, les fausses sont à −0,66 ou en dessous.
   - Le micro avant est le plus bruyant : −33,8 dB, contre −39,6 dB pour le gauche.
 - Non verbal (`comportements.py`) :
   - **direction de la voix avec les 4 micros** : `ALAudioDevice.get{Left,Right,Front,Rear}MicEnergy` moins le bruit de repos de chaque micro, mesuré à la calibration (le ventilateur n'est pas symétrique : G 417, D 649, Av 638, Ar 427). Fusion avec `ALSoundLocalization` ; si la voix est près d'une oreille (écart ≥ 6 dB), la tête tourne de 70° de ce côté ;
   - le suivi du visage est mis en pause (`pauseAwareness`) pendant la réponse ;
+  - suivi de l'interlocuteur (`choisir_interlocuteur`) : un visage vu à ±30° de la voix devient l'interlocuteur (`engagePerson`, effet sur la tête pas encore vérifié). Au-delà de 1,5 m, si Whisper n'est pas sûr, Pepper demande de s'approcher. Si personne n'est vu pendant 30 s, `dialogue.reinitialiser()`. `HumanTracked` peut garder un ancien identifiant : il est vérifié dans `PeoplePerception/PeopleList` ;
   - hochements de tête pendant l'écoute, geste de réflexion (Thinking/Remember) pendant le calcul ;
   - un geste par phrase (`choisir_gestes_phrases`), chemins vérifiés sur le robot ;
   - `TOURNER_CORPS = False` par défaut (le robot pivoterait).
+  - Déplacements à la voix (`commande_deplacement` + `Comportements.deplacer`, avant le passage au LLM dans `traiter`) : avance, recule, tourne à gauche/droite, demi-tour, viens vers moi (s'arrête à 0,8 m de l'interlocuteur). L'ordre doit ouvrir la phrase, 8 mots au plus. 0,3 m par défaut, 1 m au plus, 0,2 m/s, protection anti-collision forcée. Premier essai : refus silencieux (`ALMotion/MoveFailed` = `['Safety', 0, [0.5, -0.2, 0]]`), car la marge de sécurité par défaut est de 0,4 m. Elle est maintenant de 0,15 m pendant le programme (`DISTANCE_SECURITE`, remise à la valeur d'origine dans `arreter`). En cas de refus, Pepper le dit. Deuxième cause, confirmée : la trappe de recharge ouverte coupe les roues (raideur 0, `Internal stop`). Une fois fermée, Pepper a avancé. ATTENTION : au repos, les roues sont aussi à 0 quand la trappe est fermée (NAOqi les alimente au démarrage). La raideur des roues n'est donc un indice qu'après un essai qui a échoué. Ordres cherchés dans chaque morceau de phrase, mots de tête ignorés (« OK, tourne », « Maintenant, suis-moi »). « Viens » sans visage vu : Pepper va vers la voix.
+  - « Tourne » seul : 90° à gauche (« un peu » : 45°, « de N degrés »). « Suis-moi » : `ALTracker` en mode Move, cible People = id de l'interlocuteur, 0,9 m, 0,25 m/s. Le regard automatique est en pause pendant le suivi. Arrêt par « stop/arrête/reste/merci » (le programme continue, via `CMD_STOP_SUIVI` dans `traiter`), après 60 s, ou si la personne est perdue depuis 3 s (`verifier_suivi`, dans la boucle). Pas encore testé en mouvement. `DEPLACEMENTS_VOCAUX = False` pour désactiver.
   - Tests sans mouvement : `test_direction.py IP` (écrit dans `mesures/`) et `test_micros.py IP` (diagnostic matériel des 4 micros, à faire en grattant le dessus de la tête ; les micros sont SUR LE DESSUS de la tête, les oreilles sont des haut-parleurs).
   - `ENREGISTRER_AUDIO = True` : chaque prise (4 canaux) va dans `enregistrements/` avec sa transcription (dossier exclu de git) ; `phrases_test_stt.txt` = phrases à lire pour mesurer le taux d'erreur.
 

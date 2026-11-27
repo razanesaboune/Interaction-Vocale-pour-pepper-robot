@@ -26,7 +26,7 @@ import time
 
 import qi
 
-IP = sys.argv[1] if len(sys.argv) > 1 else "169.254.48.224"
+IP = sys.argv[1] if len(sys.argv) > 1 else "169.254.239.106"
 FICHIER = "mesures/mesures_direction.csv"
 SEUIL_VOIX = 1.6        # énergie totale > 1,6 x le repos : quelqu'un parle
 SEUIL_COTE_DB = 3.0

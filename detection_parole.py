@@ -71,6 +71,8 @@ PAUSE_MAX_MS = 300
 SEGMENT_MIN_MS = 200
 
 # Durée totale de parole nécessaire pour valider l'enregistrement.
+# Testé sur le robot : 250 ms laisse passer trop de bruits brefs, sur
+# lesquels Whisper invente (« Au revoir », « Bonne chance ») -> 400 ms.
 PAROLE_MIN_MS = 400
 
 # Modulation minimale (écart-type du niveau, en dB) des trames

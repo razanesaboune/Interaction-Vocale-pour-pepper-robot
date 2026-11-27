@@ -17,7 +17,7 @@ import time
 import numpy as np
 import qi
 
-IP = sys.argv[1] if len(sys.argv) > 1 else "169.254.48.224"
+IP = sys.argv[1] if len(sys.argv) > 1 else "169.254.239.106"
 NOMS = ["gauche", "droite", "avant", "arrière"]          # ordre des canaux NAOqi
 ZONES = ["AVANT", "GAUCHE", "DROITE", "ARRIÈRE"]
 NOM_SERVICE = "DiagnosticMicros"
