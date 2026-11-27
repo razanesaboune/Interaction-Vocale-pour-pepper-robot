@@ -89,3 +89,6 @@ dist/
 RAG/data/html_cache/
 RAG/data/chroma_db/
 RAG/data/scraping_etat.json
+
+# Enregistrements audio de test (données personnelles : voix)
+enregistrements/

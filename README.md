@@ -20,14 +20,21 @@ suivant son interlocuteur du regard.
 
 | Fichier | Rôle |
 |---|---|
-| `pepper_autonome.py` | **Script principal.** Écoute continue, conversation, LEDs |
+| `pepper_autonome.py` | **Script principal (robot).** Écoute continue, conversation, LEDs |
+| `dialogue.py` | Conversation : 4 types de questions, base ESIEE-IT (RAG), réponses courtes |
+| `chat_texte.py` | Tester la conversation **au clavier**, sans robot |
 | `detection_parole.py` | Détection de parole robuste au bruit (seuil adaptatif, VAD) |
-| `comportements.py` | Gestes, suivi de l'interlocuteur, localisation sonore, voix |
+| `quatre_micros.py` | Écoute avec les 4 micros (48 kHz → 16 kHz, choix du meilleur micro) |
+| `comportements.py` | Gestes, suivi de l'interlocuteur, direction de la voix, voix |
 | `whisper_server.py` | Serveur de transcription (Windows, GPU) |
-| `pepper_test_vocal.py` | Ancienne version : on touche la tête pour parler (secours) |
-| `fr_FR-siwis-medium.onnx` | Voix Piper française (optionnelle) |
-| `pepper_linux/` | Environnement Python **WSL** (qi, numpy, requests, paramiko) |
-| `pepper/` | Ancien environnement Python Windows (sans `qi`) |
+| `test_direction.py` | Mesure de la localisation de la voix (le robot ne bouge pas) |
+| `test_micros.py` | Diagnostic matériel des 4 micros (le robot ne bouge pas) |
+| `phrases_test_stt.txt` | Phrases à lire pour mesurer la reconnaissance vocale |
+| `mesures/` | Résultats des tests (direction de la voix…) |
+| `question.wav` | Enregistrement pour tester le détecteur de parole sans robot |
+| `RAG/` | Base de connaissances ESIEE-IT (voir `RAG/RAPPORT_RAG.md`) |
+| `pepper_linux/` | Environnement Python **WSL** (qi, numpy, requests) |
+| `pepper/` | Environnement Python **Windows** (Whisper, RAG, chat au clavier) |
 
 ---
 
@@ -49,17 +56,17 @@ suivant son interlocuteur du regard.
 
 3. **Ollama accessible depuis WSL.** La variable `OLLAMA_HOST=0.0.0.0` est déjà enregistrée (`setx`).
 
-4. *(Optionnel)* **Voix Piper**, plus claire :
-   ```bash
-   pepper_linux/bin/pip install piper-tts
-   ```
-   Puis mettez `VOIX = "piper"` dans `comportements.py`.
+4. *(Optionnel)* **Voix Piper**, plus claire : installez `piper-tts`
+   (`pepper_linux/bin/pip install piper-tts`), téléchargez la voix
+   `fr_FR-siwis-medium.onnx` (+ `.json`) dans le dossier du projet, puis mettez
+   `VOIX = "piper"` dans `comportements.py`. Sans ces fichiers, Pepper garde sa
+   propre voix.
 
 ---
 
 ## Lancement
 
-**1. Brancher Pepper** en Ethernet et l'allumer. Son adresse est `169.254.9.153`. Si elle change, modifiez `ROBOT_IP` dans `pepper_autonome.py`.
+**1. Brancher Pepper** en Ethernet et l'allumer. Son adresse actuelle est `169.254.223.234`. Elle peut changer : appuyez sur le bouton du torse pour qu'il la dise, puis modifiez `ROBOT_IP` dans `pepper_autonome.py`.
 
 **2. Démarrer Ollama** (Windows, PowerShell), si l'icône Ollama n'est pas déjà active :
 ```powershell
@@ -69,7 +76,7 @@ ollama serve
 **3. Démarrer le serveur Whisper** (Windows, PowerShell) :
 ```powershell
 cd "C:\Users\2002r\Desktop\Projet Transverse"
-C:\Users\2002r\miniconda3\envs\whisper_cuda\python.exe whisper_server.py
+pepper\Scripts\python.exe whisper_server.py
 ```
 Attendre le message « Whisper prêt ! ».
 
@@ -139,7 +146,7 @@ python detection_parole.py --bruit silence.wav question.wav
 | Problème | Solution |
 |---|---|
 | `Can't find service: MicroPepperAutonome` | Pare-feu (prérequis 2), ou WSL pas en mode mirrored |
-| `Aucun son reçu de Pepper` | Idem, ou le robot ne répond pas : `ping 169.254.9.153` |
+| `Aucun son reçu de Pepper` | Idem, ou le robot ne répond pas : `Test-NetConnection 169.254.223.234 -Port 9559` (Pepper ne répond pas au ping) |
 | Whisper / Ollama « inaccessible » | Lancer les services (étapes 2-3). Depuis WSL : `curl http://127.0.0.1:11434/` |
 | Pepper se déclenche tout seul | Augmenter `SEUIL_SNR_DB` (3.5 ou 4) |
 | Pepper ne vous entend pas | Rapprochez-vous, baissez `SEUIL_SNR_DB` (2.5) |

@@ -469,6 +469,11 @@ class EcouteContinue(object):
         self.n_voix = 0
         self.fenetre_fin = self._deque(maxlen=self.n_fin)
         self.dernier_snr_db = 0.0
+        # Position (en échantillons) dans le flux depuis la réinitialisation,
+        # et fin de la dernière prise de parole renvoyée : permet de retrouver
+        # le même passage sur les 4 micros (quatre_micros.py).
+        self.position = 0
+        self.fin_derniere_prise = 0
 
     # ------------------------------------------
 
@@ -487,8 +492,10 @@ class EcouteContinue(object):
 
         for i in range(n):
             trame = x[i * self.taille:(i + 1) * self.taille]
+            self.position += self.taille
             fini = self._traiter_trame(trame)
             if fini is not None:
+                self.fin_derniere_prise = self.position
                 termines.append(fini)
 
         return termines

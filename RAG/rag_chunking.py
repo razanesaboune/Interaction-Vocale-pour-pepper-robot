@@ -40,6 +40,7 @@ TYPES_LISIBLES = {
     "evenement": "Événement", "fiche_metier": "Fiche métier", "faq": "FAQ",
     "page_legale": "Informations légales", "annuaire": "Annuaire",
     "page_informative": "Page d'information",
+    "catalogue": "Catalogue des formations",
 }
 CATEGORIES_LISIBLES = {
     "formations": "Formations", "admissions_financement": "Admissions et financement",
@@ -193,7 +194,7 @@ def blocs_du_document(doc):
     return blocs
 
 
-# ------------------------------------------------------------- CONTEXTE
+#  CONTEXTE
 
 def entete(doc, section, premier=True):
     lignes = [f"Document : {doc['titre']}",
@@ -208,7 +209,7 @@ def entete(doc, section, premier=True):
     return "\n".join(lignes)
 
 
-# ------------------------------------------------------------- MOTS-CLÉS
+#  MOTS-CLÉS
 
 def formes_lisibles(chunks):
     """Token normalisé -> forme la plus fréquente dans le texte d'origine."""
@@ -280,6 +281,7 @@ def main():
                     "niveau": doc["niveau"],
                     "campus": doc["campus"],
                     "modalite": doc["modalite"],
+                    "niveau_entree": doc.get("niveau_entree", ""),
                     "date_publication": doc["date_publication"],
                     "date_extraction": doc["date_extraction"],
                     "pages_liees": " ; ".join(doc["pages_liees"][:15]),

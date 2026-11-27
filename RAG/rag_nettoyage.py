@@ -313,6 +313,68 @@ def charger_pages():
     return pages
 
 
+def niveau_entree(contenu):
+    """Niveau requis d'une fiche formation (« ## Pré-requis : Bac+3 »)."""
+    m = re.search(r"^## Pré-requis ?: ?(Bac(?: ?\+ ?\d)?)\s*$", contenu, re.M)
+    return m.group(1).replace(" ", "") if m else ""
+
+
+NIVEAUX_ENTREE = [
+    ("Bac", "Formations accessibles après le Bac (lycéens, Terminale)"),
+    ("Bac+2", "Formations accessibles après un Bac+2 (BTS, BUT2, DUT, L2, prépa)"),
+    ("Bac+3", "Formations accessibles après un Bac+3 (Bachelor, BUT3, Licence)"),
+    ("Bac+4", "Formations accessibles après un Bac+4 (M1)"),
+    ("continue", "Formation continue courte pour salariés et professionnels"),
+]
+
+
+def construire_catalogue(documents):
+    """Catalogue des formations classées par niveau d'entrée.
+
+    Construit uniquement à partir des fiches officielles (titre de la
+    formation, « Pré-requis : … » et fiche résumée) : aucune information
+    ajoutée. Il sert aux questions d'orientation (« j'ai un BTS, que
+    puis-je faire ? »), dont la réponse est dispersée sur plusieurs pages.
+    """
+    groupes = {niveau: [] for niveau, _ in NIVEAUX_ENTREE}
+    urls = []
+    for d in documents:
+        if d["type_document"] == "formation_courte":
+            niveau = "continue"
+        elif d["type_document"] == "fiche_formation" and d.get("niveau_entree"):
+            niveau = d["niveau_entree"]
+        else:
+            continue
+        if niveau not in groupes:
+            continue
+        # Fiche résumée sans les dates d'inscription (catalogue plus compact).
+        infos = " ; ".join(x for x in d["informations_cles"]
+                           if not x.lower().startswith("inscription"))
+        ligne = f"- {d['titre']}" + (f" ({infos})" if infos else "")
+        if ligne not in groupes[niveau]:
+            groupes[niveau].append(ligne)
+            urls.append(d["url"])
+    sections = [f"## {titre}\n" + "\n".join(groupes[niveau])
+                for niveau, titre in NIVEAUX_ENTREE if groupes[niveau]]
+    if not sections:
+        return []
+    return [{
+        "id": "catalogue-formations-par-niveau",
+        "titre": "Catalogue des formations ESIEE-IT par niveau d'entrée",
+        "url": "https://www.esiee-it.fr/fr", "urls": list(dict.fromkeys(urls)),
+        "source": SOURCE, "categorie": "formations", "sous_categorie": "catalogue",
+        "type_document": "catalogue",
+        "description": "Résumé des fiches formations du site officiel : niveau "
+                       "d'entrée (pré-requis), diplôme, durée, campus, modalité, coût.",
+        "niveau": "", "campus": "", "modalite": "", "duree": "",
+        "informations_cles": [], "date_publication": "", "date_mise_a_jour": "",
+        "date_extraction": datetime.now().strftime("%Y-%m-%d"), "pages_liees": [],
+        "contenu": "Quelle formation choisir à ESIEE-IT selon son niveau d'études ? "
+                   "Résumé des fiches formations du site officiel (pré-requis, diplôme, "
+                   "durée, campus, modalité, coût).\n" + "\n".join(sections),
+    }]
+
+
 def main():
     KB_DIR.mkdir(parents=True, exist_ok=True)
     pages = charger_pages()
@@ -369,6 +431,7 @@ def main():
             "modalite": valeur_fiche(page["fiche"], "Modalit"),
             "duree": valeur_fiche(page["fiche"], "Durée"),
             "informations_cles": page["fiche"],
+            "niveau_entree": niveau_entree(contenu) if type_doc == "fiche_formation" else "",
             "date_publication": date_pub or "",
             "date_mise_a_jour": maj or "",
             "date_extraction": page["date_extraction"],
@@ -388,6 +451,7 @@ def main():
             par_empreinte[e] = d
             uniques.append(d)
     documents = uniques
+    documents.extend(construire_catalogue(documents))
 
     if annuaire:
         documents.append({

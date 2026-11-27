@@ -18,6 +18,7 @@ lui envoyer le son. Sous WSL, il faut le mode réseau « mirrored »
 
 import io
 import queue
+import random
 import socket
 import time
 import wave
@@ -29,12 +30,13 @@ import requests
 from comportements import Comportements, PHRASE_SALUT
 from detection_parole import DetecteurParole, EcouteContinue
 
+from dialogue import Dialogue, corriger_transcription
+from quatre_micros import QuatreMicros
 
-# ==========================================
+
 # 1. CONFIGURATION
-# ==========================================
 
-ROBOT_IP = "169.254.9.153"
+ROBOT_IP = "169.254.48.224"
 ROBOT_PORT = 9559
 
 # Port sur lequel Pepper se connecte à ce script pour envoyer le son
@@ -45,6 +47,12 @@ OLLAMA_MODEL = "llama3.2:3b"
 
 FREQUENCE = 16000
 
+# Micros utilisés :
+#   "quatre" : les 4 micros (détection sur leur moyenne, Whisper reçoit le
+#              micro qui entend le mieux la personne) ; voir quatre_micros.py ;
+#   "avant"  : ancien fonctionnement, micro avant seul.
+MODE_MICROS = "quatre"
+
 # Mesure du bruit ambiant au démarrage (ne pas parler).
 CALIBRATION_SECONDS = 3
 
@@ -53,6 +61,24 @@ CALIBRATION_SECONDS = 3
 PAUSE_APRES_PAROLE = 0.7
 
 NOM_SERVICE_MICRO = "MicroPepperAutonome"
+
+# Les réglages de la conversation (prompt, RAG, longueur des réponses)
+# sont dans dialogue.py.
+
+# En dessous de cette confiance Whisper (log-probabilité moyenne : 0 =
+# certain, -1 = il devine), Pepper demande de répéter au lieu de répondre.
+CONFIANCE_WHISPER_MIN = -0.65
+
+# Enregistrement de chaque prise de parole (4 micros, 16 kHz) dans
+# enregistrements/ avec sa transcription : sert à MESURER la reconnaissance
+# vocale (eval_stt.py : quel micro, filtre anti-bruit, modèle Whisper).
+ENREGISTRER_AUDIO = True
+DOSSIER_ENREGISTREMENTS = "enregistrements"
+PHRASES_REPETER = [
+    "Pardon, je n'ai pas bien compris. Pouvez-vous répéter un peu plus fort ?",
+    "Excusez-moi, je n'ai pas bien entendu. Pouvez-vous répéter, s'il vous plaît ?",
+    "Désolé, il y a du bruit. Pouvez-vous reformuler votre question ?",
+]
 
 MOTS_ARRET = [
     "stop",
@@ -95,9 +121,7 @@ WHISPER_URL = "http://{}:5000/transcribe".format(WINDOWS_IP)
 OLLAMA_URL = "http://{}:11434/api/chat".format(WINDOWS_IP)
 
 
-# ==========================================
 # 2. CONNEXION À PEPPER
-# ==========================================
 
 print("Connexion à Pepper...")
 
@@ -123,9 +147,7 @@ leds = session.service("ALLeds")
 tts.setVolume(0.6)
 
 
-# ==========================================
 # 2 bis. COULEURS DES YEUX ET DES OREILLES
-# ==========================================
 # Yeux : couleur RGB. Oreilles : LED bleues uniquement,
 # on ne peut régler que leur intensité (0 à 1).
 
@@ -170,9 +192,7 @@ def remettre_leds():
         pass
 
 
-# ==========================================
 # 3. CONFIGURATION DE PEPPER
-# ==========================================
 
 def configurer_pepper():
 
@@ -223,9 +243,7 @@ def configurer_pepper():
     print("Pepper configuré : debout et silencieux.")
 
 
-# ==========================================
 # 4. FLUX AUDIO EN DIRECT DU MICRO
-# ==========================================
 
 class MicroPepper(object):
     """
@@ -270,10 +288,13 @@ class MicroPepper(object):
             brut = self.file.get(timeout=timeout)
         except queue.Empty:
             return None
+        if MODE_MICROS == "quatre":
+            return quatre.ajouter(brut)        # 4 canaux 48 kHz -> moyenne 16 kHz
         return np.frombuffer(brut, dtype="<i2").astype(np.float32) / 32768.0
 
 
 micro = MicroPepper()
+quatre = QuatreMicros()
 id_service_micro = None
 
 
@@ -288,8 +309,12 @@ def demarrer_micro():
 
     id_service_micro = session.registerService(NOM_SERVICE_MICRO, micro)
 
-    # 16 kHz, canal 3 = micro avant, données non entrelacées.
-    audio_device.setClientPreferences(NOM_SERVICE_MICRO, FREQUENCE, 3, 0)
+    if MODE_MICROS == "quatre":
+        # Canal 0 = les 4 micros, entrelacés ; Pepper impose alors 48 kHz.
+        audio_device.setClientPreferences(NOM_SERVICE_MICRO, 48000, 0, 0)
+    else:
+        # 16 kHz, canal 3 = micro avant.
+        audio_device.setClientPreferences(NOM_SERVICE_MICRO, FREQUENCE, 3, 0)
     audio_device.subscribe(NOM_SERVICE_MICRO)
 
 
@@ -310,28 +335,17 @@ def arreter_micro():
 # 5. WHISPER, OLLAMA, PAROLE
 # ==========================================
 
-messages = [
-    {
-        "role": "system",
-        "content": (
-            "Tu es Pepper, un robot humanoïde assistant. "
-            "Tu parles avec un utilisateur en face de toi. "
-            "Réponds dans la même langue que l'utilisateur. "
-            "Réponds brièvement, naturellement et clairement. "
-            "Privilégie une ou deux phrases faciles à prononcer. "
-            "Ne décris pas de gestes et n'ajoute pas "
-            "d'indications scéniques. "
-            "Si la question est incompréhensible, "
-            "demande poliment de la répéter."
-        )
-    }
-]
-
-
 def signal_vers_wav(signal):
-    """Convertit un signal float32 en fichier WAV (en mémoire)."""
+    """Convertit un signal float32 en fichier WAV (en mémoire).
+
+    Le micro de Pepper donne un son faible : on l'amplifie (gain limité
+    à x20) pour que le filtre VAD de Whisper reconnaisse bien la voix.
+    """
 
     tampon = io.BytesIO()
+    crete = float(np.max(np.abs(signal))) if len(signal) else 0.0
+    if crete > 0:
+        signal = signal * min(0.9 / crete, 20.0)
     donnees = (np.clip(signal, -1, 1) * 32767).astype("<i2")
 
     with wave.open(tampon, "wb") as f:
@@ -350,21 +364,49 @@ def transcrire(signal):
         timeout=120
     )
     response.raise_for_status()
-    return response.json().get("text", "").strip()
+    resultat = response.json()
+    # Le serveur renvoie le NOMBRE de segments rejetés (le détail
+    # s'affiche dans la fenêtre du serveur Whisper).
+    if resultat.get("segments_rejetes"):
+        print("   (Whisper a rejeté {} segment(s) peu fiable(s))".format(
+            resultat["segments_rejetes"]))
+    return resultat.get("text", "").strip(), resultat.get("confiance")
 
 
-def demander_ollama(question):
-    response = requests.post(
-        OLLAMA_URL,
-        json={
-            "model": OLLAMA_MODEL,
-            "messages": messages + [{"role": "user", "content": question}],
-            "stream": False
-        },
-        timeout=120
-    )
-    response.raise_for_status()
-    return response.json()["message"]["content"].strip()
+derniere_prise_enregistree = None
+
+
+def enregistrer_prise(canaux):
+    """Sauve les 4 canaux (16 kHz) d'une prise de parole dans un WAV 4 voies."""
+    global derniere_prise_enregistree
+    derniere_prise_enregistree = None
+    if canaux is None or canaux.shape[1] == 0:
+        return
+    import os
+    os.makedirs(DOSSIER_ENREGISTREMENTS, exist_ok=True)
+    nom = os.path.join(DOSSIER_ENREGISTREMENTS,
+                       time.strftime("prise_%Y%m%d_%H%M%S.wav"))
+    donnees = (np.clip(canaux.T, -1, 1) * 32767).astype("<i2")
+    with wave.open(nom, "wb") as f:
+        f.setnchannels(canaux.shape[0])
+        f.setsampwidth(2)
+        f.setframerate(FREQUENCE)
+        f.writeframes(donnees.tobytes())
+    derniere_prise_enregistree = nom
+
+
+def noter_transcription(texte, confiance):
+    """Ajoute la transcription de la dernière prise enregistrée au journal CSV."""
+    if not derniere_prise_enregistree:
+        return
+    import os
+    journal = os.path.join(DOSSIER_ENREGISTREMENTS, "transcriptions.csv")
+    nouveau = not os.path.exists(journal)
+    with open(journal, "a", encoding="utf-8") as f:
+        if nouveau:
+            f.write("fichier;texte_whisper;confiance\n")
+        f.write("{};{};{}\n".format(os.path.basename(derniere_prise_enregistree),
+                                     texte.replace(";", ","), confiance))
 
 
 def verifier_service(nom, url):
@@ -377,42 +419,59 @@ def verifier_service(nom, url):
 
 # ==========================================
 # 6. TRAITEMENT D'UNE PRISE DE PAROLE
-# ==========================================
 
 def traiter(signal):
     """
     Retourne False si l'utilisateur a demandé d'arrêter.
     """
 
-    global messages
-
     print("Transcription avec Whisper...")
     t0 = time.time()
 
     try:
-        question = transcrire(signal)
+        question, confiance = transcrire(signal)
+        noter_transcription(question, confiance)
     except Exception as e:
         print("Erreur Whisper :", e)
         return True
 
-    print("Temps Whisper : {:.2f} s".format(time.time() - t0))
+    print("Temps Whisper : {:.2f} s{}".format(
+        time.time() - t0,
+        "" if confiance is None else " | confiance {:.2f}".format(confiance)))
 
     if not question:
         print("Whisper n'a pas trouvé de parole : ignoré.")
         return True
 
+    corrigee = corriger_transcription(question)
+    if corrigee != question:
+        print("Vous (brut) :", question)
+        question = corrigee
     print("Vous :", question)
 
-    if question.lower().strip().rstrip(".!?") in MOTS_ARRET:
+    arret = question.lower().strip().rstrip(".!?") in MOTS_ARRET
+    if not arret and confiance is not None and confiance < CONFIANCE_WHISPER_MIN:
+        # Whisper devine : mieux vaut faire répéter que répondre à côté
+        # (sinon le modèle invente, ex. « capitale libre » -> « Zermatt »).
+        print("Transcription peu sûre (confiance {:.2f} < {}) : je demande de répéter."
+              .format(confiance, CONFIANCE_WHISPER_MIN))
+        try:
+            changer_mode("parole")
+            comportements.parler(random.choice(PHRASES_REPETER))
+        except Exception as e:
+            print("Erreur TTS Pepper :", e)
+        return True
+
+    if arret:
         changer_mode("parole")
         comportements.parler("Au revoir !")
         return False
 
-    print("Envoi à Ollama...")
-    t0 = time.time()
+    print("Recherche dans la base ESIEE-IT et envoi à Ollama...")
 
     try:
-        answer = demander_ollama(question)
+        resultat = dialogue.repondre(question)
+        answer = resultat["reponse"]
     except Exception as e:
         print("Erreur Ollama :", e)
         return True
@@ -421,15 +480,9 @@ def traiter(signal):
         print("Réponse Ollama vide.")
         return True
 
-    print("Temps Ollama : {:.2f} s".format(time.time() - t0))
+    t = resultat["temps"]
+    print("Temps : recherche {:.2f} s, Ollama {:.2f} s".format(t["recherche"], t["llm"]))
     print("Pepper :", answer)
-
-    messages.extend([
-        {"role": "user", "content": question},
-        {"role": "assistant", "content": answer}
-    ])
-    if len(messages) > 21:
-        messages = [messages[0]] + messages[-20:]
 
     try:
         changer_mode("parole")
@@ -441,13 +494,12 @@ def traiter(signal):
     return True
 
 
-# ==========================================
 # 7. PROGRAMME PRINCIPAL
-# ==========================================
 
 print("\nServices Windows ({}) :".format(WINDOWS_IP))
 verifier_service("Whisper", "http://{}:5000/".format(WINDOWS_IP))
 verifier_service("Ollama", "http://{}:11434/api/tags".format(WINDOWS_IP))
+dialogue = Dialogue(OLLAMA_URL, OLLAMA_MODEL)
 
 configurer_pepper()
 
@@ -493,6 +545,7 @@ try:
         morceau = micro.lire(timeout=1.0)
         if morceau is not None:
             morceaux.append(morceau)
+            comportements.mesure_calibration()     # bruit de repos des 4 micros
 
     if not morceaux:
         print(
@@ -503,6 +556,14 @@ try:
 
     niveau = detecteur.calibrer_signal(np.concatenate(morceaux), FREQUENCE)
     print("Bruit ambiant mesuré : {} dB".format(niveau))
+    comportements.terminer_calibration()
+    if MODE_MICROS == "quatre":
+        bruit = quatre.calibrer()
+        print("Bruit de chaque micro (G, D, Av, Ar) : {} dB".format(
+            ", ".join("{:.1f}".format(10 * np.log10(b)) for b in bruit)))
+        # Le détecteur n'a pas reçu le son de la calibration : on repart à 0
+        # ensemble pour que les positions des deux flux restent alignées.
+        quatre.reinitialiser()
 
     # --- Boucle d'écoute ---
     changer_mode("attente")
@@ -524,6 +585,7 @@ try:
                 comportements.parler(PHRASE_SALUT)
                 time.sleep(PAUSE_APRES_PAROLE)
                 ecoute.reinitialiser()
+                quatre.reinitialiser()
                 micro.ouvrir()
                 changer_mode("attente")
                 print("En attente d'une voix...")
@@ -539,12 +601,18 @@ try:
         if ecoute.en_parole and not deja_en_parole:
             changer_mode("ecoute")
             print("\nVoix détectée, j'écoute...")
+            comportements.debut_ecoute()
 
             # Tourner la tête vers la voix (si personne n'est suivi).
             angle = comportements.regarder_source_sonore()
             if angle is not None:
-                print("Source sonore localisée : {}° {}".format(
-                    abs(angle), "à gauche" if angle > 0 else "à droite"))
+                cote = ("devant" if abs(angle) < 10
+                        else "à gauche" if angle > 0 else "à droite")
+                print("Source sonore localisée : {}° {}".format(abs(angle), cote))
+
+        if ecoute.en_parole:
+            # Mesure des 4 micros + petits hochements de tête.
+            comportements.pendant_ecoute()
 
         for signal in prises:
 
@@ -562,21 +630,43 @@ try:
             )
 
             if not analyse["parole"]:
+                comportements.oublier_son()     # localisation de ce bruit oubliée
                 changer_mode("attente")
                 print("Ignoré. En attente d'une voix...")
                 continue
 
+            if ENREGISTRER_AUDIO and MODE_MICROS == "quatre" and len(prises) == 1:
+                enregistrer_prise(quatre.extraire(ecoute.fin_derniere_prise, len(signal)))
+
+            # 4 micros : Whisper reçoit le micro qui entend le mieux la personne.
+            snr_micros = None
+            if MODE_MICROS == "quatre" and len(prises) == 1:
+                meilleur, nom, snr = quatre.meilleur_canal(ecoute.fin_derniere_prise,
+                                                           len(signal))
+                if meilleur is not None and len(meilleur) > 0.8 * len(signal):
+                    print("Micro choisi pour Whisper : {} (voix au-dessus du bruit : "
+                          "G {:+.1f}, D {:+.1f}, Av {:+.1f}, Ar {:+.1f} dB)".format(
+                              nom, *snr))
+                    signal = meilleur
+                    snr_micros = snr
+
+            # Direction de la voix : Pepper tourne la tête vers la personne.
+            print("Direction :", comportements.fin_ecoute(snr_micros))
+
             # Micro coupé pendant que Pepper réfléchit et parle.
             micro.couper()
             changer_mode("reflexion")
+            comportements.reflechir()           # geste de réflexion
 
             continuer = traiter(signal)
+            comportements.apres_reponse()       # le suivi du visage reprend
 
             if not continuer:
                 raise KeyboardInterrupt
 
             time.sleep(PAUSE_APRES_PAROLE)
             ecoute.reinitialiser()
+            quatre.reinitialiser()
             micro.ouvrir()
             changer_mode("attente")
 

@@ -62,6 +62,7 @@ CHEMINS_EXCLUS = [
     "/search/", "/cart/", "/checkout/", "/sites/default/files/",
     "/votre-inscription-bien-ete-enregistree",   # pages « merci »
     "/node/", "/taxonomy/", "/print/", "/fr/footer", "/fr/logo-",
+    "/fr/ma-selection-de-formations", "/fr/form/", "/fr/formulaire",   # panier, formulaires
 ]
 # Pages visitées (pour trouver des liens) mais pas gardées dans le JSON :
 # ce ne sont que des listes de liens vers les autres pages.

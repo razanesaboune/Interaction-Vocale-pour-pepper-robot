@@ -1,0 +1,12 @@
+Bonjour Pepper, comment tu t'appelles ?
+Quelle est la capitale du Liban ?
+Combien coûte le bachelor informatique ?
+Combien de temps dure le cycle ingénieur ?
+Où se trouve le campus de Pontoise ?
+Est-ce que je peux faire mes études en alternance ?
+Quelles sont les formations en cybersécurité ?
+Qui a inventé la voiture ?
+Comment s'inscrire au concours GalaxY ?
+Quelle heure est-il ?
+C'est quoi le parcours IA et données de santé ?
+Merci beaucoup, au revoir.

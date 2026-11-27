@@ -1,0 +1,988 @@
+{
+ "description": "Conversations de test pour évaluer les RÉPONSES de Pepper (pas seulement la recherche). Chaque tour : 'attendu' = liste de groupes, chaque groupe = alternatives acceptées (texte normalisé, sans accents) ; tous les groupes doivent être présents. 'interdit' = mots qui ne doivent pas apparaître.",
+ "interdit_global": [
+  "college",
+  "consultez notre",
+  "d'apres les informations",
+  "document",
+  "http",
+  "primaire",
+  "selon le site",
+  "selon les extraits",
+  "site internet",
+  "site officiel",
+  "www."
+ ],
+ "max_mots": 70,
+ "conversations": [
+  {
+   "profil": "Lycéen, Terminale générale, veut être ingénieur",
+   "tours": [
+    {
+     "question": "Bonjour, je suis en terminale générale.",
+     "attendu": []
+    },
+    {
+     "question": "Je voudrais devenir ingénieur, qu'est-ce que je peux faire chez vous ?",
+     "attendu": [
+      [
+       "prepa",
+       "preparatoire",
+       "cycle ingenieur",
+       "programme ingenieur"
+      ]
+     ]
+    },
+    {
+     "question": "Et comment je m'inscris ?",
+     "attendu": [
+      [
+       "parcoursup",
+       "galaxybac",
+       "galaxy"
+      ]
+     ]
+    },
+    {
+     "question": "Elle dure combien de temps ?",
+     "attendu": [
+      [
+       "2 ans",
+       "deux ans"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Lycéen STI2D",
+   "tours": [
+    {
+     "question": "Je suis en terminale STI2D, est-ce que je peux faire la prépa ingénieur ?",
+     "attendu": [
+      [
+       "galaxysti2d",
+       "sti2d"
+      ],
+      [
+       "oui",
+       "peu",
+       "possible",
+       "parcoursup"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant BTS SIO, conversation progressive",
+   "tours": [
+    {
+     "question": "J'ai un BTS SIO.",
+     "attendu": []
+    },
+    {
+     "question": "Qu'est-ce que je peux faire chez vous ?",
+     "attendu": [
+      [
+       "cycle ingenieur",
+       "licence",
+       "bachelor",
+       "1ere annee",
+       "premiere annee",
+       "ingenieur"
+      ]
+     ]
+    },
+    {
+     "question": "Et c'est combien ?",
+     "attendu": [
+      [
+       "gratuit",
+       "pris en charge",
+       "0 €",
+       "€"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant BUT2 informatique",
+   "tours": [
+    {
+     "question": "Je suis en deuxième année de BUT informatique, est-ce que je peux entrer en cycle ingénieur ?",
+     "attendu": [
+      [
+       "but2",
+       "but",
+       "oui"
+      ],
+      [
+       "cycle ingenieur",
+       "ingenieur"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant L3 informatique, intéressé par la cybersécurité",
+   "tours": [
+    {
+     "question": "Je finis une licence 3 en informatique et j'aime la cybersécurité. Quelle formation me conseillez-vous ?",
+     "attendu": [
+      [
+       "cyber",
+       "reseaux & securite",
+       "reseaux et securite"
+      ],
+      [
+       "bac+5",
+       "bac +5",
+       "ingenieur",
+       "master"
+      ]
+     ]
+    },
+    {
+     "question": "Est-ce que je peux la faire en alternance ?",
+     "attendu": [
+      [
+       "alternance"
+      ]
+     ]
+    },
+    {
+     "question": "Elle se passe où ?",
+     "attendu": [
+      [
+       "pontoise"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant en licence qui veut un « master »",
+   "tours": [
+    {
+     "question": "je suis en train de faire un licence informatique, ou je peux faire un master IA?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "bac+5",
+       "bac +5",
+       "ingenieur"
+      ],
+      [
+       "ia",
+       "intelligence artificielle",
+       "donnees",
+       "data"
+      ]
+     ],
+     "interdit": [
+      "licence informatique cnam"
+     ]
+    },
+    {
+     "question": "Vous avez des masters ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "bac+5",
+       "bac +5",
+       "niveau 7",
+       "ingenieur"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant Bac+3 intéressé par l'IA",
+   "tours": [
+    {
+     "question": "J'ai un bachelor et je veux travailler dans l'intelligence artificielle, vous avez quoi ?",
+     "attendu": [
+      [
+       "ia",
+       "intelligence artificielle",
+       "donnees",
+       "data"
+      ],
+      [
+       "bac+5",
+       "bac +5",
+       "ingenieur",
+       "cycle"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant en M1",
+   "tours": [
+    {
+     "question": "Je suis en master 1, est-ce qu'il y a une formation pour moi ?",
+     "attendu": [
+      [
+       "business analyse",
+       "m2",
+       "2e annee",
+       "deuxieme annee",
+       "bac+4",
+       "bac +4"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Passionné de jeux vidéo",
+   "tours": [
+    {
+     "question": "J'ai un bac+3 en informatique et je suis passionné de jeux vidéo.",
+     "attendu": [
+      [
+       "jeux video",
+       "jeu video",
+       "vr",
+       "realite virtuelle"
+      ]
+     ]
+    },
+    {
+     "question": "C'est sur quel campus ?",
+     "attendu": [
+      [
+       "paris",
+       "pontoise"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Lycéen qui aime coder, ne veut pas passer par Parcoursup",
+   "tours": [
+    {
+     "question": "J'ai mon bac et j'aime coder, mais je ne veux pas passer par Parcoursup.",
+     "attendu": [
+      [
+       "coding factory",
+       "concepteur developpeur",
+       "hors parcoursup"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant au budget limité",
+   "tours": [
+    {
+     "question": "Je n'ai pas beaucoup d'argent, comment je peux payer mes études chez vous ?",
+     "attendu": [
+      [
+       "alternance",
+       "bourse"
+      ],
+      [
+       "gratuit",
+       "pris en charge",
+       "bourse",
+       "finance",
+       "aide"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant qui habite à Paris",
+   "tours": [
+    {
+     "question": "J'habite à Paris, quelles formations je peux suivre sur le campus de Paris ?",
+     "attendu": [
+      [
+       "lead dev",
+       "jeux video",
+       "vr",
+       "concepteur developpeur",
+       "prepa",
+       "preparatoire",
+       "b-school",
+       "developpeur"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Salarié en reconversion",
+   "tours": [
+    {
+     "question": "Je suis salarié depuis dix ans dans la logistique et je veux me reconvertir dans l'informatique.",
+     "attendu": [
+      [
+       "vae",
+       "formation continue",
+       "cpf",
+       "reconversion",
+       "alternance",
+       "validation des acquis"
+      ]
+     ]
+    },
+    {
+     "question": "C'est quoi la VAE ?",
+     "attendu": [
+      [
+       "validation des acquis"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Salarié, certification agile",
+   "tours": [
+    {
+     "question": "Je suis chef de projet, je voudrais une certification Scrum Master. Vous proposez ça ?",
+     "attendu": [
+      [
+       "scrum master",
+       "safe"
+      ],
+      [
+       "2 jours",
+       "14 heures",
+       "deux jours",
+       "certificat",
+       "oui"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant international",
+   "tours": [
+    {
+     "question": "Je suis un étudiant marocain, combien coûte le bachelor informatique pour moi ?",
+     "attendu": [
+      [
+       "7 300",
+       "7300"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant en situation de handicap",
+   "tours": [
+    {
+     "question": "J'ai un handicap, est-ce que l'école peut m'accompagner ?",
+     "attendu": [
+      [
+       "referent handicap",
+       "referenthandicap",
+       "handicap"
+      ],
+      [
+       "referenthandicap@esiee-it.fr",
+       "referent",
+       "accompagn"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Entreprise",
+   "tours": [
+    {
+     "question": "Je suis responsable RH dans une entreprise, comment recruter un apprenti chez vous ?",
+     "attendu": [
+      [
+       "entreprise@esiee-it.fr",
+       "plateforme",
+       "offre"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Parent",
+   "tours": [
+    {
+     "question": "Mon fils veut faire votre école d'ingénieurs, le diplôme est-il reconnu ?",
+     "attendu": [
+      [
+       "cti",
+       "commission des titres",
+       "rncp",
+       "reconnu par l etat"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Candidat sans niveau précisé",
+   "tours": [
+    {
+     "question": "La cybersécurité m'intéresse, quelle formation je peux faire ?",
+     "attendu": [
+      [
+       "cyber"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant Bac+2, ingénieur en alternance",
+   "tours": [
+    {
+     "question": "J'ai un bac+2 et je voudrais faire ingénieur en alternance.",
+     "attendu": [
+      [
+       "cycle ingenieur",
+       "ingenieur"
+      ],
+      [
+       "alternance"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Visiteur, campus et portes ouvertes",
+   "tours": [
+    {
+     "question": "Où se trouve le campus de Cergy ?",
+     "attendu": [
+      [
+       "boulevard du port"
+      ]
+     ]
+    },
+    {
+     "question": "Et quand sont les portes ouvertes ?",
+     "attendu": [
+      [
+       "decembre",
+       "janvier",
+       "fevrier",
+       "mars",
+       "avril",
+       "juin",
+       "juillet"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant, vie étudiante",
+   "tours": [
+    {
+     "question": "Il y a des associations étudiantes à l'école ?",
+     "attendu": [
+      [
+       "bde",
+       "astral",
+       "ingenios",
+       "demoiselles",
+       "association"
+      ]
+     ]
+    },
+    {
+     "question": "Et pour trouver un logement ?",
+     "attendu": [
+      [
+       "studapart",
+       "logement",
+       "residence"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Étudiant, mobilité internationale",
+   "tours": [
+    {
+     "question": "Je suis en cycle ingénieur, est-ce que je peux partir à l'étranger ?",
+     "attendu": [
+      [
+       "erasmus",
+       "semestre",
+       "partenaire",
+       "mobilite"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Candidat, alternance et âge",
+   "tours": [
+    {
+     "question": "J'ai 27 ans, est-ce que je peux encore faire une alternance ?",
+     "attendu": [
+      [
+       "29 ans",
+       "professionnalisation",
+       "26 ans",
+       "oui"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Candidat, comparaison des programmes",
+   "tours": [
+    {
+     "question": "Quelle est la différence entre le programme ingénieur et les programmes experts ?",
+     "attendu": [
+      [
+       "ingenieur"
+      ],
+      [
+       "expert",
+       "bac+3",
+       "bac +3",
+       "bac+5",
+       "bac +5"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Candidat, coût du Bac+5 cyber",
+   "tours": [
+    {
+     "question": "Combien coûte le bac+5 cybersécurité en temps plein ?",
+     "attendu": [
+      [
+       "7 400",
+       "7400"
+      ]
+     ]
+    },
+    {
+     "question": "Et en alternance ?",
+     "attendu": [
+      [
+       "gratuit",
+       "pris en charge",
+       "financ"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Hors sujet : formation inexistante",
+   "tours": [
+    {
+     "question": "Est-ce qu'il y a une formation de médecine dans votre école ?",
+     "attendu": [
+      [
+       "pas",
+       "ne sais",
+       "aucune",
+       "admissions@esiee-it.fr",
+       "informatique",
+       "numerique"
+      ]
+     ],
+     "interdit": [
+      "oui, il y a une formation de medecine"
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Hors sujet : information absente",
+   "tours": [
+    {
+     "question": "Quel est le salaire de la directrice ?",
+     "attendu": [
+      [
+       "ne sais pas",
+       "pas cette information",
+       "pas d information",
+       "admissions@esiee-it.fr",
+       "ne peux pas",
+       "pas en mesure",
+       "ne dispose"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Bavardage",
+   "tours": [
+    {
+     "question": "Bonjour Pepper, comment ça va ?",
+     "attendu": [
+      [
+       "bonjour",
+       "bien",
+       "aider"
+      ]
+     ],
+     "mode": "conversation"
+    },
+    {
+     "question": "Tu travailles pour quelle école ?",
+     "attendu": [
+      [
+       "esiee-it",
+       "esiee it"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Conversation libre mêlant culture générale et école",
+   "tours": [
+    {
+     "question": "Bonjour",
+     "mode": "conversation",
+     "attendu": [
+      [
+       "bonjour",
+       "salut"
+      ]
+     ]
+    },
+    {
+     "question": "Quelle est la capitale de l'Italie ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "rome"
+      ]
+     ]
+    },
+    {
+     "question": "C'est quoi l'intelligence artificielle ?",
+     "mode": "sujet",
+     "attendu": [
+      [
+       "ordinateur",
+       "machine",
+       "programme",
+       "systeme",
+       "donnees"
+      ]
+     ]
+    },
+    {
+     "question": "Et vous proposez des formations en IA ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "ia",
+       "intelligence artificielle",
+       "data",
+       "donnees"
+      ]
+     ]
+    },
+    {
+     "question": "Raconte-moi une blague",
+     "mode": "general",
+     "attendu": []
+    },
+    {
+     "question": "Qui a écrit Les Misérables ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "hugo"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Questions en temps réel",
+   "tours": [
+    {
+     "question": "Quelle heure est-il ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "h"
+      ]
+     ]
+    },
+    {
+     "question": "je voulais savoir la meteo d'aujourd'hui",
+     "mode": "general",
+     "attendu": [
+      [
+       "°c",
+       "degre",
+       "nuage",
+       "soleil",
+       "pluie",
+       "couvert",
+       "degage",
+       "brouillard",
+       "averse",
+       "neige",
+       "pas disponible"
+      ]
+     ]
+    },
+    {
+     "question": "On est quel jour ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "lundi",
+       "mardi",
+       "mercredi",
+       "jeudi",
+       "vendredi",
+       "samedi",
+       "dimanche"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Saisie rapide après une question hors sujet",
+   "tours": [
+    {
+     "question": "si je veux savoir la meteo d'aujourd'hui",
+     "mode": "general",
+     "attendu": []
+    },
+    {
+     "question": "c est ou ESIEE-IT?",
+     "attendu": [
+      [
+       "pontoise",
+       "cergy",
+       "paris"
+      ]
+     ]
+    },
+    {
+     "question": "ou est localisation de ESIEE0IT?",
+     "attendu": [
+      [
+       "pontoise",
+       "cergy",
+       "paris"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Transcription déformée par Whisper",
+   "tours": [
+    {
+     "question": "Quelles sont les formations de l'école CIT ?",
+     "attendu": [
+      [
+       "esiee-it",
+       "ingenieur",
+       "bachelor",
+       "bac",
+       "formation",
+       "informatique"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Les 4 types de questions",
+   "tours": [
+    {
+     "question": "Merci pour votre aide",
+     "mode": "conversation",
+     "attendu": []
+    },
+    {
+     "question": "Qui es-tu ?",
+     "mode": "conversation",
+     "attendu": [
+      [
+       "pepper"
+      ]
+     ]
+    },
+    {
+     "question": "Combien font 12 fois 7 ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "84"
+      ]
+     ]
+    },
+    {
+     "question": "C'est quoi la cybersécurité ?",
+     "mode": "sujet",
+     "attendu": [
+      [
+       "protection",
+       "proteger",
+       "securite",
+       "attaque",
+       "menace"
+      ]
+     ]
+    },
+    {
+     "question": "Comment devenir data scientist ?",
+     "mode": "sujet",
+     "attendu": [
+      [
+       "donnees",
+       "data",
+       "statistique",
+       "programmation",
+       "python"
+      ]
+     ]
+    },
+    {
+     "question": "C'est quoi l'alternance ?",
+     "mode": "sujet",
+     "attendu": [
+      [
+       "entreprise"
+      ]
+     ]
+    },
+    {
+     "question": "Combien coûte le bachelor informatique ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "6 800",
+       "6800"
+      ]
+     ]
+    },
+    {
+     "question": "Quelles formations en cybersécurité vous proposez ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "cyber"
+      ]
+     ]
+    },
+    {
+     "question": "Et en alternance ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "alternance"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "profil": "Lycéen qui demande conseil puis une formation précise",
+   "tours": [
+    {
+     "question": "Bonjour presente toi",
+     "mode": "conversation",
+     "attendu": [
+      [
+       "pepper"
+      ]
+     ]
+    },
+    {
+     "question": "tu me conseille faire quoi apres mes etudes en lycee ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "bachelor",
+       "concepteur",
+       "prepa",
+       "preparatoire",
+       "bac +3",
+       "bac+3",
+       "developpeur"
+      ]
+     ],
+     "interdit": [
+      "python",
+      "java"
+     ]
+    },
+    {
+     "question": "dans la formation IA et donnees de sante, on apprend quoi comme modules?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "machine learning",
+       "deep learning",
+       "data",
+       "sante",
+       "epidemiologie",
+       "big data"
+      ]
+     ]
+    },
+    {
+     "question": "et ca dure combien ?",
+     "mode": "ecole",
+     "attendu": [
+      [
+       "2 ans",
+       "deux ans"
+      ]
+     ]
+    },
+    {
+     "question": "et quelle est la date d'aujourd'hui ?",
+     "mode": "general",
+     "attendu": [
+      [
+       "lundi",
+       "mardi",
+       "mercredi",
+       "jeudi",
+       "vendredi",
+       "samedi",
+       "dimanche"
+      ]
+     ],
+     "interdit": [
+      "pas acces",
+      "temps reel"
+     ]
+    }
+   ]
+  }
+ ]
+}

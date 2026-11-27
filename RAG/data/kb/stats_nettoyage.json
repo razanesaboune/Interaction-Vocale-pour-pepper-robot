@@ -3,23 +3,23 @@
   "documents_nettoyes": 310,
   "pages_exclues": {
     "fiche_contact_vers_annuaire": 42,
-    "contenu_trop_court": 7,
-    "page_de_liste": 6,
+    "contenu_trop_court": 5,
+    "page_de_liste": 9,
     "page_erreur": 77
   },
   "lignes_retirees": {
-    "labels_cms": 339,
+    "labels_cms": 338,
     "navigation": 164,
     "cartes_liens": 156,
     "sections_liens": 21,
     "code_parasite": 16,
     "mise_a_jour": 19
   },
-  "caracteres": 1393651,
+  "caracteres": 1399449,
   "par_categorie": {
-    "ecole_institution": 79,
+    "ecole_institution": 78,
     "entreprises_alternance": 55,
-    "formations": 44,
+    "formations": 45,
     "metiers_orientation": 40,
     "admissions_financement": 31,
     "international": 23,
@@ -32,7 +32,7 @@
     "ecole_institution/actualite": 55,
     "metiers_orientation/fiche_metier": 26,
     "entreprises_alternance/alternance": 24,
-    "ecole_institution/ecole_institution": 22,
+    "ecole_institution/ecole_institution": 21,
     "entreprises_alternance/relations_entreprises": 14,
     "metiers_orientation/guide_metiers": 14,
     "admissions_financement/portes_ouvertes_rdv": 11,
@@ -59,13 +59,14 @@
     "admissions_financement/vae": 2,
     "ecole_institution/evenement": 2,
     "vie_etudiante/vie_etudiante": 2,
+    "formations/catalogue": 1,
     "campus_contacts/annuaire": 1,
     "international/mobilite_apprentis": 1,
     "international/international": 1
   },
   "par_type": {
     "article": 135,
-    "page_informative": 76,
+    "page_informative": 75,
     "fiche_metier": 35,
     "fiche_formation": 19,
     "page_formation": 17,
@@ -73,6 +74,7 @@
     "formation_courte": 9,
     "page_legale": 4,
     "faq": 2,
+    "catalogue": 1,
     "annuaire": 1
   }
 }
